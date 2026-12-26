@@ -47,25 +47,25 @@ jobs:
           def wait(r):
               op = r.get("operation", r)
               for _ in range(90):
-                  if op.get("status") in ("succeeded", "failed"):
+                  if op.get("state") in ("succeeded", "failed"):
                       break
-                  time.sleep(4)
-                  op = api("GET", "/v1/operations/" + op["id"])
+                  time.sleep(2)
+                  op = api("GET", "/v1/operations/" + op["id"] + "?wait=25s")
                   op = op.get("operation", op)
-              if op.get("status") != "succeeded":
-                  sys.exit(f"operation {op.get('type')} ended as {op.get('status')}: {(op.get('error') or {}).get('code')}")
+              if op.get("state") != "succeeded":
+                  sys.exit(f"operation {op.get('type')} ended as {op.get('state')}: {(op.get('error') or {}).get('code')}")
               return op
 
           if not key:
               sys.exit("AXION_INSTABOX_API is empty")
-          orgs = items(api("GET", "/v1/orgs"), "orgs", "items")
-          plans = sorted({str(o.get("plan")).lower() for o in orgs})
+          usage = api("GET", "/v1/usage")
+          tier = (usage.get("org") or {}).get("tier")
           machines = items(api("GET", "/v1/machines"), "machines", "items")
           templates = items(api("GET", "/v1/templates"), "templates", "items")
           print("key: accepted")
-          print("plan:", plans, "| existing machines:", len(machines))
-          print("templates:", [t.get("id") for t in templates][:12])
-          if plans != ["free"]:
+          print("plan:", tier, "| existing machines:", len(machines))
+          print("templates:", sorted({str(t.get("id")) for t in templates}))
+          if tier != "free":
               sys.exit("Plan is not clearly free, so no machine is created.")
           if machines:
               print("A machine already exists; leaving it alone.")
@@ -79,8 +79,7 @@ jobs:
           try:
               out = api("POST", f"/v1/machines/{mid}/exec",
                         {"cmd": "uname -sr; nproc; free -h | sed -n 2p; python3 -V; ffmpeg -version 2>/dev/null | head -1"})
-              print("exit code:", out.get("exitCode"))
-              print(out.get("stdout", ""))
+              print("RESULT", json.dumps(out)[:900])
           finally:
               wait(api("DELETE", f"/v1/machines/{mid}", None,
                        {"Idempotency-Key": str(uuid.uuid4()), "X-Confirm-Delete": mid}))
